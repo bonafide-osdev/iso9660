@@ -8,6 +8,7 @@
 // from Windows have Joliet: another set of directories, with long names
 
 #include "string.h"
+#include "time.h"
 
 #include "iso.h"
 
@@ -149,6 +150,19 @@ static bool rock_ridge(iso_disk *iso, const iso_record *record, u32 skip, iso_fi
 	return true;
 }
 
+// (it's from 1900, and the last is the time zone in quarters of an hour)
+static u32 get_time_of(const u8 from[7]){
+	struct tm t = {
+		.tm_year = from[0],
+		.tm_mon = (int)from[1] - 1,
+		.tm_mday = from[2],
+		.tm_hour = from[3],
+		.tm_min = from[4],
+		.tm_sec = from[5],
+	};
+	return (from[0] < 70 || from[1] == 0) ? 0 : (u32)(mktime(&t) - (s8)from[6] * 15 * 60);
+}
+
 bool iso_about(iso_disk *iso, const iso_record *from, iso_file *file){
 	// (what it's in might not be kept while we look at others)
 	union {
@@ -158,6 +172,7 @@ bool iso_about(iso_disk *iso, const iso_record *from, iso_file *file){
 	memcpy(&copy, from, from->length);
 	const iso_record *record = &copy.record;
 	*file = (iso_file){
+		.time = get_time_of(record->time),
 		.start = iso_number(record->start) + record->attr_length,
 		.size = iso_number(record->size),
 		.directory = (record->flags & FLAG_DIRECTORY) != 0,

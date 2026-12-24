@@ -99,6 +99,7 @@ typedef struct {
 typedef struct {
 	u32 start;
 	u64 size;
+	u32 time; // when it was last changed, in seconds from the start of 1970
 	bool directory;
 	bool hidden; // it's somewhere else, really
 	bool odd; // we can't read it

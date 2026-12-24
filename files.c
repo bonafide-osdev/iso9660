@@ -113,7 +113,7 @@ vfs_file_status iso_read(fs_disk *disk, const char *path, u64 offset, void *to, 
 }
 
 static void about(const iso_file *file, vfs_file_entry *entry){
-	*entry = (vfs_file_entry){ .size = file->directory ? 0 : file->size, .directory = file->directory };
+	*entry = (vfs_file_entry){ .size = file->directory ? 0 : file->size, .directory = file->directory, .time = file->time };
 	strcpy(entry->name, file->name);
 }
 
