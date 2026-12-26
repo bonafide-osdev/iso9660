@@ -66,6 +66,7 @@ static bool next_file(iso_disk *iso, iso_walk *walk, iso_file *file){
 
 // Returns 1: it's there, 0: it isn't, -1: we can't find out
 static int find(iso_disk *iso, const char *path, iso_file *file){
+	const char *start = path;
 	*file = (iso_file){ .start = iso->root, .size = iso->root_size, .directory = true };
 	while(1){
 		bool slash = false;
@@ -90,6 +91,9 @@ static int find(iso_disk *iso, const char *path, iso_file *file){
 			return walk.failed ? -1 : 0;
 		}
 		path += length;
+		if(file->link && *path != '\0'){
+			return (!file->odd && fs_link(path - start, file->to, file->to_length) == vfs_file_link) ? 0 : -1;
+		}
 	}
 }
 
@@ -103,8 +107,11 @@ vfs_file_status iso_read(fs_disk *disk, const char *path, u64 offset, void *to, 
 	if(file.directory){
 		return vfs_file_is_directory;
 	}
-	if(file.odd || file.link){
+	if(file.odd){
 		return vfs_file_error;
+	}
+	if(file.link){
+		return fs_link(strlen(path), file.to, file.to_length);
 	}
 	*size = file.size;
 	const u64 left = (offset < file.size) ? file.size - offset : 0;
@@ -113,7 +120,11 @@ vfs_file_status iso_read(fs_disk *disk, const char *path, u64 offset, void *to, 
 }
 
 static void about(const iso_file *file, vfs_file_entry *entry){
-	*entry = (vfs_file_entry){ .size = file->directory ? 0 : file->size, .directory = file->directory, .time = file->time };
+	*entry = (vfs_file_entry){
+		.size = file->directory ? 0 : file->link ? file->to_length : file->size,
+		.directory = file->directory ? VFS_ENTRY_DIRECTORY : file->link ? VFS_ENTRY_LINK : VFS_ENTRY_FILE,
+		.time = file->time,
+	};
 	strcpy(entry->name, file->name);
 }
 
@@ -121,6 +132,9 @@ int iso_list(fs_disk *disk, const char *path, size_t first, vfs_file_entry *to, 
 	iso_disk *iso = disk->fs;
 	iso_file file;
 	if(find(iso, path, &file) != 1){
+		return -1;
+	}
+	if(file.link && (file.odd || fs_link(strlen(path), file.to, file.to_length) != vfs_file_link)){
 		return -1;
 	}
 	if(!file.directory){

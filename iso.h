@@ -104,6 +104,9 @@ typedef struct {
 	bool hidden; // it's somewhere else, really
 	bool odd; // we can't read it
 	bool link; // (a symbolic one)
+	bool more; // (there's more of the last part of where it goes)
+	size_t to_length;
+	char to[NAME_SPACE]; // where it goes
 	char name[NAME_SPACE];
 } iso_file;
 

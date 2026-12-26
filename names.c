@@ -103,6 +103,39 @@ static bool use_moved(iso_disk *iso, iso_file *file, u32 start){
 	return true;
 }
 
+// Rock Ridge's flags for each part of where a link goes
+#define PART_MORE 1 // the next one's the rest of this name
+#define PART_HERE 2 // "."
+#define PART_UP 4 // ".."
+#define PART_ROOT 8 // (it starts with "/")
+
+static bool add(iso_file *file, const void *text, size_t length){
+	if(length >= sizeof(file->to) - file->to_length){
+		return false;
+	}
+	memcpy(&file->to[file->to_length], text, length);
+	file->to_length += length;
+	return true;
+}
+
+// Add these to where a link goes. false: it's too long, or doesn't make sense
+static bool add_to_link(iso_file *file, const u8 *parts, size_t length){
+	for(size_t i = 0; i + 2 <= length; i += 2 + parts[i + 1]){
+		const u8 flags = parts[i], size = parts[i + 1];
+		if(size > length - i - 2){
+			return false;
+		}
+		const bool slash = file->to_length > 0 && !file->more && file->to[file->to_length - 1] != '/';
+		if((slash && !add(file, "/", 1))
+		   || !((flags & PART_ROOT) ? add(file, "/", 1) : (flags & PART_UP) ? add(file, "..", 2) : (flags & PART_HERE) ? add(file, ".", 1)
+		   : add(file, &parts[i + 2], size))){
+			return false;
+		}
+		file->more = (flags & PART_MORE) != 0;
+	}
+	return true;
+}
+
 // Look at all of the parts. (One of them can say that there are more in another sector)
 static bool rock_ridge(iso_disk *iso, const iso_record *record, u32 skip, iso_file *file, size_t *name_length){
 	u8 parts[SECTOR];
@@ -124,6 +157,7 @@ static bool rock_ridge(iso_disk *iso, const iso_record *record, u32 skip, iso_fi
 				file->name[*name_length] = '\0';
 			}else if(is_type(extra, "SL")){
 				file->link = true;
+				file->odd = file->odd || data < 1 || !add_to_link(file, &extra->data[1], data - 1);
 			}else if(is_type(extra, "ZF")){
 				file->odd = true; // (it's compressed)
 			}else if(is_type(extra, "RE")){
